@@ -1,15 +1,13 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from backend.database import SessionLocal, Base
+from backend.database import SessionLocal
 from backend.models import User
 import hashlib
 
-app = FastAPI()
+auth_router = APIRouter(prefix="/api", tags=["auth"])
 
 # ---------------- DB ----------------
-Base.metadata.create_all(bind=SessionLocal().bind)
-
 def get_db():
     db = SessionLocal()
     try:
@@ -35,7 +33,7 @@ def verify_password(password: str, hashed: str) -> bool:
     return hash_password(password) == hashed
 
 # ---------------- Register ----------------
-@app.post("/api/register")
+@auth_router.post("/register")
 def register(data: RegisterRequest, db: Session = Depends(get_db)):
     if db.query(User).filter(User.email == data.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -45,22 +43,17 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
         email=data.email,
         password=hash_password(data.password)
     )
-
     db.add(user)
     db.commit()
     db.refresh(user)
-
     return {"message": "User registered successfully"}
 
 # ---------------- Login ----------------
-@app.post("/api/login")
+@auth_router.post("/login")
 def login(data: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == data.email).first()
-
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-
     if not verify_password(data.password, user.password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-
     return {"message": "Login successful"}
